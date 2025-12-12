@@ -1,0 +1,1181 @@
+---
+title: "Two Bradley-Terry Models for Division 1 Men's College Basketball"
+subtitle: "Simulating the 2023 NCAA Tournament, with the Added Considerations of Win/Loss Streaks"
+author: 
+    - name: "Paddy Lavin, Owen Klabough, Barnabás Valkó, Steven Yang"
+      affiliation: "University of Wisconsin-Madison"
+date: today
+format: 
+  pdf:
+    toc: true
+    number-sections: true
+    colorlinks: true
+    monofontoptions: "Scale=0.75"
+---
+
+\newpage
+
+## Executive Summary
+
+Momentum has long been discussed as a key factor for predicting how far a team will advance in a tournament. If a team is on a long winning streak, their chances going into, say, March Madness, are thought of as higher than that of a team on a losing streak. Many fans and analysts believe that losing the final game before the tournament is bad luck, hurting team morale and confidence, but there has been no statistical evidence to back that claim up. Is it true that the confidence from a win streak can improve a team's ability on the court? Does the lack of morale after a team loses their last few games affect their play? Traditional simulations look at every game on its own, but we wanted to see whether taking streaks into account can make simulations for March Madness smarter. After all, March Madness is perhaps the most notoriously difficult to predict tournament in all of sports, so any edge we can get is welcomed.
+
+To better understand whether streaks actually affect a team's chances going into March Madness, we first employed a statistical model to measure how streaks influence the likelihood of winning a game. We also employed a second model to estimate each team's specific strength going into the 2023 rendition of the tournament. These two datasets were then combined to simulate the entire 2023 NCAA Tournament thousands of times, once with the real-life winning and losing streaks the team were on when the tournament began, and once without.
+
+The results of the simulations were clear. When streak information was included, teams on winning streaks consistently performed better in our simulations, while teams on losing streaks performed worse. Teams on larger winning streaks, had a better chance of making to the Final Four when we included streak information in our simulations. For example, Gonzaga entered the 2023 tournament on a nine-game winning streak, and our model showed their odds of reaching the Final Four rose by about 9\% when streaks were considered. Conversely, teams on losing streaks had a worse chance of making it to the Final Four when we included streaks. Kansas State, for example, entering on a two-game losing streak, saw its odds drop by over 3\%. 
+
+Our results give credit to the logical thinking that teams on winning streaks have momentum going into a tournament, and teams on losing streaks do not, paving the way for smarter simulations of March Madness. Winning streaks seem to give teams an advantage that we can measure, which could be a result of increases in confidence, chemistry, or rhythm. On the other hand, losing streaks appear to dampen performance, possibly due to low morale or belief. If we don't simply treat teams as empty statistics, but as humans with emotions, we can build better models for the chaos of March Madness.
+
+
+\newpage
+
+## Technical Exposition
+
+This document presents a  Bradley-Terry model to estimate team ability in college basketball and simulate the 2023 NCAA Men's Basketball Tournament. The goal is to create a two-pronged model that takes into account the strength of a given team, and also the effect of the current streak (whether that be a winning streak or a losing streak) said team is on.
+
+A Bradley-Terry model is a statistical method for pairwise comparisons. Put simply, it assigns each team $i$ a latent log-strength $\lambda_i$ by taking into account which teams beat which teams over the course of the season. The probability of Team A (with latent log-strength $\lambda_A$) beating Team B (with latent log-strength $\lambda_B$) is then given by:
+
+$$
+P(\text{A beats B}) = \frac{e^{\lambda_A}}{e^{\lambda_A} + e^{\lambda_B}}
+$$
+
+We can go a step further: the total "log-ability" for a team in a given game is the sum of its base ability and any contextual factor we decide to add. For our model, the total log-ability $\Lambda_\text{team}$ for a team includes streak context, and is defined as follows:
+
+$$
+\Lambda_{\text{team}} = \lambda_{\text{team}} + \lambda_{\text{streak}}
+$$
+
+We can then determine the new probability that Team A on Streak A (now with log-ability $\Lambda_A$) beats Team B on Streak B (with log-ability $\Lambda_B$), as follows:
+$$
+P(\text{A beats B}) = \frac{e^{\Lambda_A}}{e^{\Lambda_A} + e^{\Lambda_B}}
+$$
+
+Our Bradley-Terry model requires data on the matchups and results of all games in a season of Division 1 men's college basketball. The `hoopR` package in `R` has a function `load_mbb_schedule()` that returns the full slate of games for any season of college basketball from 2006-2025. We will simulate the 2023 NCAA tournament, as it is still relatively recent, and at the same time, it is far enough in the past to reflect on fully.
+
+Our analysis proceeds in two stages:
+
+1.  **Stage 1: Contextual Model (2021-2025):** We fit a Bradley-Terry model on five full seasons of data (two seasons before 2022-23, and two after 2022-23) to best determine the effect a streak has on a team's chances of winning. We find the following lambdas ("latent log-advantages"): $$\lambda_\text{Loss Streak 8+}, \lambda_\text{Loss Streak 7}, ...,\lambda_\text{Loss Streak 1},\lambda_\text{Win Streak 1}, ..., \lambda_\text{Win Streak 7},\lambda_\text{Win Streak 8+},$$ corresponding to the estimated increase in log-odds of being on a losing streak of 8+ games, 7 games, etc..., and being on a winning streak of 1 game, 2 games, etc.... Note that the choice of grouping any streak over length 7 into one state was arbitrary, only influenced by trial and error (the more states there are, the harder it is to get accurate lambdas. For example, the record longest losing streak in Division 1 basketball is 41 games, so the lambda associated with a losing streak of 41 would be positive, since the only team to ever get to that state won their next game).
+2.  **Stage 2: Team Ability Model (2023):** We fit a second model using *only* 2023 data. This model estimates the 2023-specific $\lambda_{\text{team}}$ for every team.
+
+Finally, we use these 2023 team abilities and the multi-year streak coefficients to simulate the entire 68-team NCAA Tournament, estimating the probability for any given team to reach each round.
+
+## Multi-Year Data Preparation & Model Fitting
+
+### Setup
+First, we load the following R packages for assistance with data loading, analysis, and visualization.
+
+```{r}
+#| label: setup-thisqmdwaswrittensolelyby-bv
+#| message: false
+#| warning: false
+#| echo: true
+
+
+library(hoopR) # For NCAA MBB game level data
+library(dplyr)
+library(tidyr)
+library(BradleyTerry2) # For fitting BT models
+library(ggplot2) # For plotting
+library(stringr) # For help with strings
+library(kableExtra) # For tables
+library(scales) # For scales of plots
+library(purrr) # For helper functions
+library(lubridate) # For sorting by date
+library(readr) # For writing CSV files
+```
+
+### Modeling
+
+We can now fit our two Bradley-Terry models. The steps performed are:
+
+1.  **Load Data (2021-2025):** Load five seasons of game data from `hoopR`.
+2.  **Calculate Streaks:** A helper function (`calculate_streak`) is defined and applied to every game for every team to determine their win/loss streak *before* that game. We simply recursively head back in time, using `hoopR` to find a team's previous game. If it was a win, we recurse backwards until we hit a loss, counting how long the win streak is. If it was a loss, we recurse backwards until we hit a win, counting how long the loss streak is.
+3.  **Model 1 (Streak):** A Bradley-Terry model is fit on the full 2021-2025 dataset. The formula `~ team + at.home + streak_state` estimates abilities for all teams, plus the coefficients for home-court advantage[^1] and all streak levels. We can then create a data frame of the streak lambdas.
+4.  **Model 2 (2023 Team Abilities):** The home and streak coefficients from Stage 1 are extracted. A new Bradley-Terry model is fit *only* on 2023 data using the formula `~ team + offset(home_offset) + offset(streak_offset)`. This "offsets" the known contextual factors, forcing the model to solve only for the 2023 `team` abilities.
+5.  **Extract Results:** The final 2023 team abilities (`ranked_teams`) and the multi-year streak coefficients (`coef_df` and `streak_lambdas_df`) are created and stored.
+
+[^1]: *(Editor's note: the home-court advantage coefficient is not included in our final model)*
+
+```{r}
+#| label: data-and-model
+#| message: false
+#| warning: false
+#| echo: true
+#| eval: false
+
+
+# Load data from hoopR for all training seasons
+seasons_train <- 2021:2025
+all_games_list <- purrr::map(seasons_train, ~hoopR::load_mbb_schedule(.x)
+                             |> mutate(season = .x))
+all_games <- bind_rows(all_games_list)
+
+# Initial data cleaning
+all_games_clean <- all_games |>
+  mutate(
+    home_score = as.numeric(home_score),
+    away_score = as.numeric(away_score),
+    date = as.Date(date)
+  ) |>
+  filter(!is.na(home_score), !is.na(away_score)) |>
+  mutate(
+    winner = ifelse(home_winner, home_display_name, away_display_name),
+    loser = ifelse(!home_winner, home_display_name, away_display_name)
+  ) |>
+  select(game_id, date, season, home_display_name,
+         away_display_name, home_winner, winner, loser) |>
+  arrange(date)
+
+# Helper backwardsly recursive streak function
+calculate_streak <- function(current_team, current_date, all_games_df) {
+  past_games <- all_games_df |>
+    filter((home_display_name == current_team |
+              away_display_name == current_team) & date < current_date) |>
+    arrange(desc(date))
+  if (nrow(past_games) == 0) return(list(type = "None", len = 0))
+  last_game <- past_games[1, ]
+  last_game_was_win <- !is.na(last_game$winner) &&
+    (last_game$winner == current_team)
+  streak_len <- 0
+  if (last_game_was_win) {
+    for (i in 1:nrow(past_games)) {
+      if (!is.na(past_games[i, "winner"]) && 
+          past_games[i, "winner"] == current_team) streak_len <-
+          streak_len + 1
+      else break
+    }
+    return(list(type = "Win", len = streak_len))
+  } else {
+    for (i in 1:nrow(past_games)) {
+      if (!is.na(past_games[i, "loser"]) && 
+          past_games[i, "loser"] == current_team) streak_len <-
+          streak_len + 1
+      else break
+    }
+    return(list(type = "Loss", len = streak_len))
+  }
+}
+
+# Reshape and apply streak calculation
+team_games_long <- all_games_clean |>
+  pivot_longer(cols = c(home_display_name, away_display_name),
+               names_to = "location_type", values_to = "team") |>
+  select(game_id, date, team) |> distinct() |> arrange(team, date)
+streak_info <- purrr::map2(team_games_long$team,
+                           team_games_long$date,
+                           ~calculate_streak(.x, .y, all_games_clean))
+team_games <- team_games_long |>
+  mutate(
+    streak_type = sapply(streak_info, `[[`, "type"),
+    streak_len = sapply(streak_info, `[[`, "len"),
+    streak_state = case_when(
+      streak_type == "None" ~ "First Game",
+      streak_type == "Win" & streak_len >= 8 ~ "Win Streak 8+",
+      streak_type == "Win" ~ paste0("Win Streak ", streak_len),
+      streak_type == "Loss" & streak_len >= 8 ~ "Loss Streak 8+",
+      streak_type == "Loss" ~ paste0("Loss Streak ", streak_len),
+      TRUE ~ "First Game"
+    )
+  ) |> select(game_id, team, streak_state)
+
+# Join context variables
+model_data_multi <- all_games_clean |>
+  left_join(team_games, by = c("winner" = "team", "game_id"))|>
+ rename(winner_streak_state = streak_state) |>
+  left_join(team_games, by = c("loser" = "team", "game_id")) |>
+ rename(loser_streak_state = streak_state)
+model_data_multi_filtered <- model_data_multi |>
+  filter(winner_streak_state != "First Game",
+         loser_streak_state != "First Game") |> na.omit()
+
+# Stage 1 Model
+all_teams_multi <- sort(unique(c(model_data_multi_filtered$winner,
+                                 model_data_multi_filtered$loser)))
+streak_levels_multi <- c(paste("Win Streak", 1:7), "Win Streak 8+",
+                         paste("Loss Streak", 1:7), "Loss Streak 8+")
+winner_data_multi <- data.frame(team =
+                                  factor(model_data_multi_filtered$winner,
+                                              levels = all_teams_multi),
+          at.home = (model_data_multi_filtered$winner ==
+                       model_data_multi_filtered$home_display_name),
+          streak_state = 
+            factor(model_data_multi_filtered$winner_streak_state,
+                                       levels = streak_levels_multi))
+loser_data_multi <- data.frame(team =
+                                 factor(model_data_multi_filtered$loser,
+                                             levels = all_teams_multi),
+          at.home = (model_data_multi_filtered$loser
+                     == model_data_multi_filtered$home_display_name),
+          streak_state =
+            factor(model_data_multi_filtered$loser_streak_state,
+                                levels = streak_levels_multi))
+bt_model_context <- BTm(outcome = 1, player1 = winner_data_multi,
+                        player2 = loser_data_multi,
+                        formula =
+                          ~ team + at.home + streak_state, id = "team")
+summary_context <- summary(bt_model_context)
+
+# Stage 2 Prep
+all_context_coefs <- summary_context$coefficients
+home_coef_val <- 
+  all_context_coefs[rownames(all_context_coefs) == "at.homeTRUE",
+                    "Estimate"]
+streak_coefs_df <-
+  all_context_coefs[str_starts(rownames(all_context_coefs),
+                               "streak_state"), ]
+ref_name <- "streak_stateWin Streak 1"
+streak_lambda_map <- streak_coefs_df[, "Estimate"]
+names(streak_lambda_map) <- rownames(streak_coefs_df)
+streak_lambda_map[ref_name] <- 0
+names(streak_lambda_map) <-
+  str_remove(names(streak_lambda_map), "streak_state")
+model_data_2023 <- 
+  model_data_multi_filtered |> filter(season == 2023) |> na.omit()
+all_teams_2023 <-
+  sort(unique(c(model_data_2023$winner, model_data_2023$loser)))
+winner_data_2023 <-
+  data.frame(team = factor(model_data_2023$winner, levels = all_teams_2023),
+              at.home = (model_data_2023$winner ==
+                           model_data_2023$home_display_name),
+              streak_state = factor(model_data_2023$winner_streak_state,
+                                    levels = streak_levels_multi)) |>
+  mutate(home_offset = as.numeric(at.home) * home_coef_val,
+         streak_offset = streak_lambda_map[as.character(streak_state)])
+loser_data_2023 <- 
+  data.frame(team = factor(model_data_2023$loser, levels = all_teams_2023),
+            at.home = (model_data_2023$loser ==
+                         model_data_2023$home_display_name),
+                              streak_state = 
+              factor(model_data_2023$loser_streak_state,
+                     levels = streak_levels_multi)) |>
+  mutate(home_offset = as.numeric(at.home) * home_coef_val,
+         streak_offset = streak_lambda_map[as.character(streak_state)])
+winner_data_2023[is.na(winner_data_2023)] <- 0
+loser_data_2023[is.na(loser_data_2023)] <- 0
+
+# Stage 2 Model
+bt_model_2023 <- BTm(outcome = 1, player1 = winner_data_2023,
+                     player2 = loser_data_2023,
+                     formula = ~ team + offset(home_offset)
+                     + offset(streak_offset), id = "team")
+
+# Get Final Rankings
+abilities_2023 <- BTabilities(bt_model_2023)
+all_ranked_teams <- data.frame(Ability = abilities_2023[, "ability"],
+                               Std.Error = abilities_2023[, "s.e."])
+all_ranked_teams$Team <- rownames(all_ranked_teams)
+rownames(all_ranked_teams) <- NULL
+filtered_teams <- all_ranked_teams |> filter(Std.Error <= 10)
+median_ability <- median(filtered_teams$Ability, na.rm = TRUE)
+median_team <- 
+  filtered_teams$Team[which.min(abs(filtered_teams$Ability
+                                    - median_ability))]
+ranked_teams <- filtered_teams |> 
+  mutate(RelativeAbility = Ability - median_ability) |> 
+  select(Team, RelativeAbility, Std.Error) |> 
+  arrange(desc(RelativeAbility)) |>
+  mutate(Model_Rank = row_number())
+
+# Get Streak Coefs
+coefs <- summary_context$coefficients
+streak_coefs <- coefs[str_starts(rownames(coefs), "streak_state"), ]
+coef_df <- data.frame(state = rownames(streak_coefs),
+                      estimate = streak_coefs[, "Estimate"],
+                      std_error = streak_coefs[, "Std. Error"])
+ref_case <- data.frame(state = "streak_stateWin Streak 1",
+                       estimate = 0, std_error = 0)
+coef_df <- rbind(coef_df, ref_case)
+
+# Create the final dataframe for export and tables
+streak_lambdas_df <- coef_df |>
+  mutate(streak_state = str_remove(state, "streak_state")) |>
+  select("Streak State" = streak_state, "Lambda" = estimate,
+         "Std. Error" = std_error) |>
+  arrange(desc(Lambda))
+
+```
+
+\newpage
+
+## Analysis of Model Outputs
+
+### Multi-year Streak Analysis
+
+Now that the models are built, we can analyze the coefficients. Let us first take a look at a table of the streak lambdas, which correspond to the log-advantage a team gains or loses if they are on a streak going into a game.
+
+```{r}
+#| label: streak-table
+#| message: false
+#| warning: false
+#| echo: false
+
+ls <- readr::read_csv("C:/Users/barnu/OneDrive/Documents/streak_lambdas_multi_year.csv")
+
+knitr::kable(
+  ls,
+  caption = "Multi-Year Streak Lambda Coefficients (2021-2025)",
+  digits = 3
+)
+
+```
+
+Here, a positive lambda indicates an addition to a team’s latent ability, and a negative lambda subtracts from a team’s latent ability. The results from the table make intuitive sense. If Team A plays Team B, and both have the same latent skills $\lambda_A=\lambda_B$, but Team A is on a big winning streak and Team B is on a big losing streak, we should expect Team A to win more often than Team B. Therefore, we'd expect the latent effect of a winning/losing streak to increase as the streak gets longer. We can graph the streak lambdas and their standard error to further illustrate this point. The below graph has the length of a team's current streak (negative for losing, positive for winning) on the x-axis, and the log-advantage they gain from being on said streak on the y-axis. The grey bars represent the standard error of the lambdas, which are the colored dots. Once again we see the positive correlation between a bigger winning (resp. losing) streak and a bigger positive (resp. negative) log-advantage.
+
+```{r}
+#| label: streak-graph
+#| message: false
+#| warning: false
+#| echo: false
+#| fig.cap: "Estimated Lambdas for Team Streaks, with Standard Error Bars"
+#| fig.width: 8
+#| fig.height: 5
+
+# 1. Prepare the 'ls' data frame (loaded in the previous chunk)
+# We need to parse the 'Streak State' column to create a numeric 'streak_value'
+plot_df <- ls |>
+  # Rename columns for easier use (R doesn't love spaces in names)
+  rename(
+    RelativeLambda = Lambda,
+    std_error = `Std. Error`
+  ) |>
+  mutate(
+    # Extract the number (e.g., "7" from "Win Streak 7", "8" from "Loss Streak 8+")
+    streak_num = as.numeric(str_extract(`Streak State`, "\\d+")),
+    
+    # Check if the string contains "Loss"
+    is_loss = str_detect(`Streak State`, "Loss"),
+    
+    # Create the numeric value: positive for wins, negative for losses
+    streak_value = ifelse(is_loss, -streak_num, streak_num)
+  )
+
+
+# 4. Generate the plot
+ggplot(plot_df, aes(x = streak_value, y = RelativeLambda)) +
+  # Add horizontal and vertical reference lines
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray50") +
+  
+  # Add the error bars
+  geom_errorbar(aes(ymin = RelativeLambda - std_error, ymax = RelativeLambda + std_error), 
+                width = 0.4, color = "gray60") +
+  
+  # Add the points with a black outline
+  geom_point(aes(fill = RelativeLambda), # 'fill' aesthetic for the color gradient
+             shape = 21,                 # shape 21 allows fill and outline
+             color = "black",            # outline color
+             size = 3.5,                 # slightly larger size to account for outline
+             stroke = 1) +               # outline thickness
+  
+  # Apply the "red negative, blue positive" color scheme for the fill
+  scale_fill_gradient2(low = "red", mid = "white", high = "green", midpoint = 0) +
+  
+  # Set up the x-axis to be numeric but with custom labels for the ends
+  scale_x_continuous(breaks = c(-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8),
+                     labels = c("-8+", "-7", "-6", "-5", "-4", "-3", "-2", "-1", "0", "1", "2", "3", "4", "5", "6", "7", "8+")) +
+  
+  # Add titles and labels
+  labs(
+    title = "Bradley-Terry Model Lambdas for Winning/Losing Streaks (2021-25)",
+    x = "Team's Current Streak (Negative for Losses, Positive for Wins)",
+    y = "Model Lambda (relative to the median, Win Streak 1)",
+    fill = "Relative\nLambda" # Change 'color' to 'fill' for the legend
+  ) +
+  theme_minimal()
+```
+
+
+### 2023 Team Abilities vs. Final AP Poll
+
+Now let us look at the latent abilities of teams in the 2022-23 season. This table compares our model's final team rankings by lambda for the 2023 season against the final AP Top 25 poll (Week 20). This helps validate our $\lambda_{\text{team}}$ estimates against expert consensus. Note that the lambdas are in relation to the median team, the North Alabama Lions, who have a lambda of 0.
+
+```{r}
+#| label: ap-poll-comparison
+#| echo: false
+#| message: false
+#| warning: false
+#| eval: false
+
+# Load final AP poll data (Week 20, 2023), manually added
+ap_ranks <- tribble(
+  ~"AP Rank", ~Team,
+  1,  "Alabama Crimson Tide",
+  2,  "Houston Cougars",
+  3,  "Purdue Boilermakers",
+  4,  "Kansas Jayhawks",
+  5,  "Texas Longhorns",
+  6,  "Marquette Golden Eagles",
+  7,  "UCLA Bruins",
+  8,  "Arizona Wildcats",
+  9,  "Gonzaga Bulldogs",
+  10, "UConn Huskies",
+  11, "Baylor Bears",
+  12, "Duke Blue Devils",
+  13, "Xavier Musketeers",
+  14, "Virginia Cavaliers",
+  15, "Kansas State Wildcats",
+  16, "Miami Hurricanes",
+  17, "Texas A&M Aggies",
+  18, "San Diego State Aztecs",
+  19, "Saint Mary's Gaels",
+  20, "Tennessee Volunteers",
+  21, "Indiana Hoosiers",
+  22, "TCU Horned Frogs",
+  23, "Missouri Tigers",
+  24, "Memphis Tigers",
+  25, "Florida Atlantic Owls"
+)
+
+
+# Join with our model rankings
+comparison_table <- ranked_teams |>
+  left_join(ap_ranks, by = "Team") |>
+  select(Team, "Model Rank" = Model_Rank,
+         "Model Lambda" = RelativeAbility, "AP Rank")
+
+# Display the top 25 from our model
+knitr::kable(
+  head(comparison_table, 25),
+  caption = "Model Rankings vs. Final 2023 AP Poll (Week 20)",
+  digits = 3
+)
+```
+
+```{r}
+#| label: ap-poll-comparison-real
+#| echo: false
+#| message: false
+#| warning: false
+
+# Load final AP poll data (Week 20, 2023)
+# Source: AP Poll
+ap_ranks <- tribble(
+  ~"AP Rank", ~Team,
+  1,  "Alabama Crimson Tide",
+  2,  "Houston Cougars",
+  3,  "Purdue Boilermakers",
+  4,  "Kansas Jayhawks",
+  5,  "Texas Longhorns",
+  6,  "Marquette Golden Eagles",
+  7,  "UCLA Bruins",
+  8,  "Arizona Wildcats",
+  9,  "Gonzaga Bulldogs",
+  10, "UConn Huskies",
+  11, "Baylor Bears",
+  12, "Duke Blue Devils",
+  13, "Xavier Musketeers",
+  14, "Virginia Cavaliers",
+  15, "Kansas State Wildcats",
+  16, "Miami Hurricanes",
+  17, "Texas A&M Aggies",
+  18, "San Diego State Aztecs",
+  19, "Saint Mary's Gaels",
+  20, "Tennessee Volunteers",
+  21, "Indiana Hoosiers",
+  22, "TCU Horned Frogs",
+  23, "Missouri Tigers",
+  24, "Memphis Tigers",
+  25, "Florida Atlantic Owls"
+)
+
+ranked_teams <- readr::read_csv("C:/Users/barnu/OneDrive/Documents/team_abilities_2023.csv")
+
+# Join with our model rankings
+comparison_table <- ranked_teams |>
+  left_join(ap_ranks, by = "Team") |>
+  select("Model Rank" = Model_Rank, Team, "Model Lambda" = Lambda, "AP Rank")
+
+# Display the top 25 from our model
+knitr::kable(
+  head(comparison_table, 25),
+  caption = "Model Rankings vs. Final 2023 AP Poll (Week 20)",
+  digits = 3
+)
+
+```
+
+We see that there is some general agreement on the strength of teams between our model and the AP poll. Only 3 out of 25 teams that were ranked in the AP Poll do not show up in our model's top 25 (these are \#24 Memphis, ranked 26 by our model, \#23 Mizzou, ranked 27 by our model, and \#17 Texas A\&M, ranked an embarrassing 31 by our model). There are some notably major jumps in ranking however, especially when we consider the Florida Atlantic Owls as a case study. Our model ranks them \#4, while the AP poll ranked them \#25. Of course, the Owls made the Final Four of the 2023 NCAA tournament, so in this case it seems our model has the upper hand over the AP poll. This can also be said about the eventual winners of March Madness, the UConn Huskies, who are ranked third by our model and tenth by the AP poll. In fact, all four teams that made the real-life Final Four (UConn, FAU, Miami, and San Diego State) are in our model’s top 11.
+
+
+For good measure, let us also look at the bottom 10 ranked teams by our model:
+```{r}
+#| label: worst-teams
+#| echo: false
+#| message: false
+#| warning: false
+
+comparison_table2 <- comparison_table |>
+  select("Model Rank", Team, "Model Lambda")
+
+knitr::kable(
+  tail(comparison_table2, 10),
+  caption = "The 10 Worst-Ranked Teams in Our Model", digits = 3)
+```
+This table also passes the eye test. The worst-ranked team in the model, the Long Island University Sharks, finished their season with just 3 wins compared to 26 losses. Other teams in the bottom 10 ranked teams include the 3-29 Green Bay Phoenix, 5-27 IUPUI Jaguars, 9-22 Lamar Cardinals, and 5-27 Presbyterian Blue Hose.
+
+## Case Study: Unranked Wisconsin vs. \#1 Ranked Alabama
+
+Let's take a look at a specific example to better understand how our model should be used to estimate the probability of one team beating another.
+
+The Wisconsin Badgers had a disappointing 2022-23 season, finishing with 20 wins and 15 losses. Our model found the Badgers' latent strength in 2022-23 to be $\lambda_W=2.07256$, which makes them the 47th strongest team out of the 365 teams considered in our model - not enough for them to gain a berth to March Madness.
+
+In contrast, the team ranked \#1 by both the AP poll and our model, the Alabama Crimson Tide, had a great season, finishing 31-6. Our model found Alabama's latent strength in 2022-23 to be $\lambda_A=3.49755$.
+
+Suppose the NCAA committee felt sorry for the Badgers and offered them the 16th seed and a chance to play 1st seed Alabama in the first round of March Madness. If we had no information about either team's streaks, or if both teams had the same streak going into the tournament, we could estimate the probability that Wisconsin pulls off the miracle upset using the following formula:
+
+$$P(\text{Wisconsin beats Alabama, no streaks}) = \frac{e^{\lambda_W}}{e^{\lambda_W}+e^{\lambda_A}}=\frac{e^{2.07256}}{e^{2.07256}+e^{3.49755}}=0.19388,$$
+which tells us that our model predicts that Wisconsin has a **19.388\%** chance of defeating Alabama, if we only consider each team's respective latent strength. 
+
+What if, however, we did know what streaks Wisconsin and Alabama were on? Then if we let the log-advantage of Wisconsin's streak be $\lambda_\text{Streak W}$ and the log advantage of Alabama's streak be $\lambda_\text{Streak A}$. Then the probability of Wisconsin pulling off the upset is now:
+
+$$P(\text{Wisconsin beats Alabama, with streaks}) = \frac{e^{(\lambda_W+\lambda_\text{Streak W})}}{e^{(\lambda_W+\lambda_\text{Streak W})}+e^{(\lambda_A+\lambda_\text{Streak A})}}.$$
+
+We have fixed $\lambda_W=2.07256$ and $\lambda_A=3.49755$, so we can create the following table to show us how our model predicts the probability of Wisconsin beating Alabama would change depending on the streaks Wisconsin and Alabama are on going into the game, and the corresponding $\lambda_\text{Streak W}$ and $\lambda_\text{Streak A}$ log-advantages:
+
+
+
+```{r}
+#| label: wisco-vs-bama
+#| echo: false
+#| message: false
+#| warning: false
+# --- 1. Prepare Data from 'ls' data frame ---
+
+# First, create a sorted data frame from 'ls' to get a logical
+# order (from biggest loss to biggest win) for the table.
+streak_data_sorted <- ls %>%
+  select(StreakState = `Streak State`, Lambda) %>%
+  mutate(
+    # Create a numeric sort key
+    streak_num = as.numeric(str_extract(StreakState, "\\d+")),
+    # Make losses negative, wins positive. "Win Streak 1" (ref) will be 1.
+    sort_key = ifelse(str_detect(StreakState, "Loss"), -streak_num, streak_num)
+  ) %>%
+  # Re-order the data from biggest loss to biggest win
+  arrange(sort_key)
+
+# Get the list of state names in the correct order
+table_states <- streak_data_sorted$StreakState
+
+# Create a named vector of all lambdas, as in your example
+# This maps the streak name (e.g., "Loss Streak 8+") to its lambda
+all_lambdas <- setNames(streak_data_sorted$Lambda, streak_data_sorted$StreakState)
+
+# --- 2. Build the Probability Matrix ---
+
+# Initialize an empty matrix
+prob_matrix <- matrix(NA, 
+                      nrow = length(table_states), 
+                      ncol = length(table_states),
+                      dimnames = list(table_states, table_states))
+
+# Loop through (Team A = rows) and (Team B = cols)
+for (i in 1:length(table_states)) {
+  for (j in 1:length(table_states)) {
+    # Get the state names for the row (i) and column (j)
+    state_A <- table_states[i]
+    state_B <- table_states[j]
+    
+    # Look up their lambdas
+    lambda_A <- all_lambdas[state_A] + 2.0725567522532824
+    lambda_B <- all_lambdas[state_B] + 3.4975514965668926
+    
+    # Calculate probability (this is P(A wins))
+    prob <- exp(lambda_A) / (exp(lambda_A) + exp(lambda_B))
+    prob_matrix[i, j] <- prob
+  }
+}
+
+# --- 3. Format the Table for LaTeX ---
+
+# Create the color palette from your example
+pal <- col_numeric(
+  palette = c("#D6604D", "#F4A582", "#FDDBC7", "#FFFFFF", 
+              "#D1E5F0", "#92C5DE"),
+  domain = c(0, 0.5)
+)
+
+# Apply coloring using kableExtra's cell_spec
+# We must use a copy, as cell_spec returns characters
+color_matrix <- prob_matrix 
+color_matrix[] <- cell_spec(
+  round(prob_matrix, 2), # Round to 2 decimal places
+  format = "latex",
+  background = pal(prob_matrix),
+  # Add text color for contrast on dark backgrounds
+  color = "black"
+)
+
+# Render the final kable
+kbl(color_matrix, 
+    escape = FALSE, 
+    booktabs = TRUE,
+    caption = "Win Probability for Wisconsin vs. Alabama Based on Current Streak") %>%
+  kable_styling(
+    latex_options = c("scale_down", "hold_position", "landscape"), 
+    font_size = 7 # Use a very small font, as this table is wide
+  ) %>%
+  # Add a header to explain the axes
+  add_header_above(c("Wisconsin's Streak" = 1, "Alabama's Streak" = length(table_states)))
+```
+
+We see[^2] that our chances to beat Alabama increase when Wisconsin is on a big winning streak, and Alabama is on a big losing streak. In fact, our best chance is when Wisconsin is on a 7 game winning streak, and Alabama is on an 8+ game losing streak, when we have a **42\%** chance of victory, which is still worse than a 50/50 chance, but it is almost a 22\% increase as opposed to the chance we have without the consideration of streaks. Of course, the existence of a large winning streak for Wisconsin would surely increase their latent strength, and a large losing streak for Alabama would surely decrease their latent strength. This exercise merely serves to demonstrate the effect this model predicts that streaks have on a win probability.
+
+[^2]: *(Editor's note: if we really zoom in - the authors apologize for not being able to make the table larger)*
+
+## 2023 March Madness Simulations
+
+We will now use our model outputs to simulate the 2023 NCAA Tournament.
+
+We have seen that the probability of Team A (on Streak A) beating Team B (on Streak B) is calculated using their total log-abilities:
+
+$$
+\Lambda_A = \lambda_{\text{Team A}} + \lambda_{\text{Streak A}}
+$$
+$$
+\Lambda_B = \lambda_{\text{Team B}} + \lambda_{\text{Streak B}}
+$$
+
+Then, the probability of A winning is then given by the logistic function:
+
+$$
+P(\text{Team A beats Team B}) = \frac{e^{\Lambda_A}}{e^{\Lambda_A} + e^{\Lambda_B}}
+$$
+
+Using these probabilities, we can run two simulations:
+
+1.  **Simulation 1 (No Streaks):** $\lambda_{\text{streak}}$ is 0 for all teams.
+
+2.  **Simulation 2 (With Dynamic Streaks):** Teams start with their real-life $\lambda_{\text{streak}}$, calculated in the backwards recursive fashion with a start point of March 14th, 2023, the start date of the tournament. For every game a team wins, they either start a winning streak of 1 if they win their first game despite a losing streak going into the tournament, or their existing winning streak increases by one, so we update their streak after each simulated win.
+
+
+As a reminder, Figure 2 shows what the complete March Madness bracket looked like in 2023. Note that there was first a Play-in (the "First Four"), and each game is win-or-go-home and it is predefined which teams play each other when/if they move on, so we can simulate each game individually in a relatively simple fashion.
+
+![The completed 2023 NCAA Tournament bracket (via ncaa.com)](2023bracket.png)
+
+### Simulation Setup
+
+This code defines the full 68-team bracket and merges it with our team ability and streak data. The helper function `simulate_game` simulates a game using our defined $P(\text{A beats B})$ and the helper function `update_streak` makes sure to define the correct new streak that the winning team is on following the game. The winner of each game is determined by a random sample using the probability $P(\text{A beats B})$ to determine whether Team A or Team B moves on to the next round.
+
+```{r}
+#| label: sim-setup-mm
+#| message: false
+#| warning: false
+#| echo: true
+#| eval: false
+
+set.seed(1216)
+
+# Define the full 2023 March Madness Bracket
+mm_seeds <- tribble(
+  ~Region, ~Seed, ~Team,
+  # South
+  "South", 1, "Alabama Crimson Tide",
+  "South", 2, "Arizona Wildcats",
+  "South", 3, "Baylor Bears",
+  "South", 4, "Virginia Cavaliers",
+  "South", 5, "San Diego State Aztecs",
+  "South", 6, "Creighton Bluejays",
+  "South", 7, "Missouri Tigers",
+  "South", 8, "Maryland Terrapins",
+  "South", 9, "West Virginia Mountaineers",
+  "South", 10, "Utah State Aggies",
+  "South", 11, "NC State Wolfpack",
+  "South", 12, "Charleston Cougars",
+  "South", 13, "Furman Paladins",
+  "South", 14, "UCSB Gauchos",
+  "South", 15, "Princeton Tigers",
+  "South", 16, "Texas A&M-CC Islanders",
+  "South", 16.1, "Southeast Missouri State Redhawks", # Play-in
+  # East
+  "East", 1, "Purdue Boilermakers",
+  "East", 2, "Marquette Golden Eagles",
+  "East", 3, "Kansas State Wildcats",
+  "East", 4, "Tennessee Volunteers",
+  "East", 5, "Duke Blue Devils",
+  "East", 6, "Kentucky Wildcats",
+  "East", 7, "Michigan State Spartans",
+  "East", 8, "Memphis Tigers",
+  "East", 9, "Florida Atlantic Owls",
+  "East", 10, "USC Trojans",
+  "East", 11, "Providence Friars",
+  "East", 12, "Oral Roberts Golden Eagles",
+  "East", 13, "Louisiana Ragin' Cajuns",
+  "East", 14, "Montana State Bobcats",
+  "East", 15, "Vermont Catamounts",
+  "East", 16, "Texas Southern Tigers",
+  "East", 16.1, "FDU Knights", # Play-in
+  # Midwest
+  "Midwest", 1, "Houston Cougars",
+  "Midwest", 2, "Texas Longhorns",
+  "Midwest", 3, "Xavier Musketeers",
+  "Midwest", 4, "Indiana Hoosiers",
+  "Midwest", 5, "Miami Hurricanes",
+  "Midwest", 6, "Iowa State Cyclones",
+  "Midwest", 7, "Texas A&M Aggies",
+  "Midwest", 8, "Iowa Hawkeyes",
+  "Midwest", 9, "Auburn Tigers",
+  "Midwest", 10, "Penn State Nittany Lions",
+  "Midwest", 11, "Mississippi State Bulldogs",
+  "Midwest", 11.1, "Pittsburgh Panthers", # Play-in
+  "Midwest", 12, "Drake Bulldogs",
+  "Midwest", 13, "Kent State Golden Flashes",
+  "Midwest", 14, "Kennesaw State Owls",
+  "Midwest", 15, "Colgate Raiders",
+  "Midwest", 16, "Northern Kentucky Norse",
+  # West
+  "West", 1, "Kansas Jayhawks",
+  "West", 2, "UCLA Bruins",
+  "West", 3, "Gonzaga Bulldogs",
+  "West", 4, "UConn Huskies",
+  "West", 5, "Saint Mary's Gaels",
+  "West", 6, "TCU Horned Frogs",
+  "West", 7, "Northwestern Wildcats",
+  "West", 8, "Arkansas Razorbacks",
+  "West", 9, "Illinois Fighting Illini",
+  "West", 10, "Boise State Broncos",
+  "West", 11, "Arizona State Sun Devils",
+  "West", 11.1, "Nevada Wolf Pack", # Play-in
+  "West", 12, "VCU Rams",
+  "West", 13, "Iona Gaels",
+  "West", 14, "Grand Canyon Antelopes",
+  "West", 15, "UNC Asheville Bulldogs",
+  "West", 16, "Howard Bison"
+) |> mutate(PlayIn = Seed %% 1 != 0, Seed = floor(Seed)) #Define play-in
+
+
+# Get Team Abilities and Streak Lambdas
+team_abilities_2023 <- ranked_teams |>
+  select(Team, "team_lambda" = RelativeAbility)
+
+streak_lambdas_sim <- streak_lambdas_df |>
+  select(streak_state = "Streak State", "streak_lambda" = Lambda)
+
+# Calculate initial streaks for all 68 teams
+tourney_start_date <- as.Date("2023-03-14")
+initial_streaks_list <- purrr::map(mm_seeds$Team,
+                ~calculate_streak(.x, tourney_start_date, all_games_clean))
+
+mm_initial_streaks <- mm_seeds |>
+  mutate(
+    streak_type = sapply(initial_streaks_list, `[[`, "type"),
+    streak_len = sapply(initial_streaks_list, `[[`, "len")
+  ) |>
+  mutate(
+    initial_streak_state = case_when(
+      streak_type == "Win" & streak_len >= 8 ~ "Win Streak 8+",
+      streak_type == "Win" ~ paste0("Win Streak ", streak_len),
+      streak_type == "Loss" & streak_len >= 8 ~ "Loss Streak 8+",
+      streak_type == "Loss" ~ paste0("Loss Streak ", streak_len),
+      TRUE ~ "None"
+    )
+  )
+
+# Combine into master data frame
+mm_teams_master <- mm_seeds |>
+  left_join(team_abilities_2023, by = "Team") |>
+  left_join(mm_initial_streaks |>
+              select(Team, initial_streak_state), by = "Team") |>
+  left_join(streak_lambdas_sim,
+            by = c("initial_streak_state" = "streak_state")) |>
+  mutate(streak_lambda = ifelse(is.na(streak_lambda), 0, streak_lambda)) %>%
+  # Handles teams not in our model (e.g., non-D1, data mismatches)
+  # by giving them median ability (0)
+  mutate(team_lambda = ifelse(is.na(team_lambda), 0, team_lambda))
+
+# Helper function to simulate a single game
+simulate_game <- function(team1_id, team2_id, sim_data, use_streaks) {
+  team1 <- sim_data |> filter(Team == team1_id)
+  team2 <- sim_data |> filter(Team == team2_id)
+  
+  lambda1 <- team1$team_lambda
+  lambda2 <- team2$team_lambda
+  
+  if (use_streaks) {
+    lambda1 <- lambda1 + team1$streak_lambda
+    lambda2 <- lambda2 + team2$streak_lambda
+  }
+  
+  # Calculate total log-abilities
+  total_lambda1 <- exp(lambda1)
+  total_lambda2 <- exp(lambda2)
+  
+  # Get probability
+  prob1 <- total_lambda1 / (total_lambda1 + total_lambda2)
+  
+  winner_id <- sample(c(team1_id, team2_id), 1, prob = c(prob1, 1 - prob1))
+  return(winner_id)
+}
+
+# Helper function to update streak
+update_streak <- function(winner_id, sim_data) {
+  winner_row <- sim_data |> filter(Team == winner_id)
+  current_state <- winner_row$initial_streak_state
+  
+  new_state <- "Win Streak 1"
+  
+  if (str_starts(current_state, "Win Streak")) {
+    if (current_state == "Win Streak 8+") {
+      new_state <- "Win Streak 8+"
+    } else {
+      # Safely extract number and increment
+      num_match <- str_extract(current_state, "\\d+")
+      if (!is.na(num_match)) {
+        num <- as.numeric(num_match) + 1
+        new_state <- if (num >= 8) "Win Streak 8+" else
+          paste("Win Streak", num)
+      }
+    }
+  }
+  
+  # Update the data frame
+  sim_data$initial_streak_state[sim_data$Team == winner_id] <- new_state
+  s = streak_lambdas_sim
+  new_lambda_val <- s$streak_lambda[s$streak_state == new_state]
+  
+  if (length(new_lambda_val) > 0) {
+     sim_data$streak_lambda[sim_data$Team == winner_id] <- new_lambda_val[1]
+  }
+
+  return(sim_data)
+}
+```
+
+### Running the Simulations
+
+This code chunk runs the full tournament simulation $n=1000$ times for both scenarios. It defines a function `run_tournament_simulation` that simulates every game using the `simulate_game` helper function from the previous section, simulating all 67 games, from the First Four to the Championship game. We then aggregate the results, calculating the percentage of simulations where the top 25 best-performing teams made the Round of 32, Sweet 16, Elite 8, Final 4, and won the Final.
+
+```{r}
+#| label: march-madness-sim
+#| echo: true
+#| warning: false
+#| message: false
+#| eval: false
+
+run_tournament_simulation <- function(sim_data, use_streaks) {
+  
+  # Create a local copy of sim_data to modify within this simulation run
+  current_sim_data <- sim_data
+  
+  # --- First Four ---
+  ff1_winner <- simulate_game("Texas A&M-CC Islanders",
+                              "Southeast Missouri State Redhawks",
+                              current_sim_data, use_streaks)
+  if(use_streaks) current_sim_data <-
+    update_streak(ff1_winner, current_sim_data)
+  
+  ff2_winner <- simulate_game("Texas Southern Tigers",
+                              "FDU Knights",
+                              current_sim_data, use_streaks)
+  if(use_streaks) current_sim_data <-
+    update_streak(ff2_winner, current_sim_data)
+  
+  ff3_winner <- simulate_game("Mississippi State Bulldogs",
+                              "Pittsburgh Panthers",
+                              current_sim_data, use_streaks)
+  if(use_streaks) current_sim_data <-
+    update_streak(ff3_winner, current_sim_data)
+  
+  ff4_winner <- simulate_game("Arizona State Sun Devils",
+                              "Nevada Wolf Pack",
+                              current_sim_data, use_streaks)
+  if(use_streaks) current_sim_data <-
+    update_streak(ff4_winner, current_sim_data)
+
+  # Function to run one region's simulation
+  simulate_region <- function(region_name, ff_winners, region_sim_data) {
+    region_data <- region_sim_data |> filter(Region == region_name)
+    
+    # Replace play-in teams with winners
+    if (region_name == "South") region_data$Team[region_data$Seed == 16 &
+                            region_data$PlayIn] <- ff_winners[1]
+    if (region_name == "East") region_data$Team[region_data$Seed == 16 &
+                                region_data$PlayIn] <- ff_winners[2]
+    if (region_name == "Midwest") region_data$Team[region_data$Seed == 11 &
+                                  region_data$PlayIn] <- ff_winners[3]
+    if (region_name == "West") region_data$Team[region_data$Seed == 11 & 
+                              region_data$PlayIn] <- ff_winners[4]
+    region_data <- region_data |> filter(!PlayIn)
+    
+    # Round of 64
+    r64_winners <- c(
+      simulate_game(region_data$Team[1], region_data$Team[16],
+                    region_sim_data, use_streaks),
+      simulate_game(region_data$Team[8], region_data$Team[9],
+                    region_sim_data, use_streaks),
+      simulate_game(region_data$Team[5], region_data$Team[12],
+                    region_sim_data, use_streaks),
+      simulate_game(region_data$Team[4], region_data$Team[13],
+                    region_sim_data, use_streaks),
+      simulate_game(region_data$Team[6], region_data$Team[11],
+                    region_sim_data, use_streaks),
+      simulate_game(region_data$Team[3], region_data$Team[14],
+                    region_sim_data, use_streaks),
+      simulate_game(region_data$Team[7], region_data$Team[10],
+                    region_sim_data, use_streaks),
+      simulate_game(region_data$Team[2], region_data$Team[15],
+                    region_sim_data, use_streaks)
+    )
+    if(use_streaks) for(w in r64_winners) region_sim_data <-
+      update_streak(w, region_sim_data)
+    
+    # Round of 32
+    r32_winners <- c(
+      simulate_game(r64_winners[1], r64_winners[2],
+                    region_sim_data, use_streaks),
+      simulate_game(r64_winners[3], r64_winners[4],
+                    region_sim_data, use_streaks),
+      simulate_game(r64_winners[5], r64_winners[6],
+                    region_sim_data, use_streaks),
+      simulate_game(r64_winners[7], r64_winners[8],
+                    region_sim_data, use_streaks)
+    )
+    if(use_streaks) for(w in r32_winners) region_sim_data <-
+      update_streak(w, region_sim_data)
+    
+    # Sweet 16
+    s16_winners <- c(
+      simulate_game(r32_winners[1], r32_winners[2],
+                    region_sim_data, use_streaks),
+      simulate_game(r32_winners[3], r32_winners[4],
+                    region_sim_data, use_streaks)
+    )
+    if(use_streaks) for(w in s16_winners) region_sim_data <-
+      update_streak(w, region_sim_data)
+    
+    # Elite 8
+    e8_winner <- simulate_game(s16_winners[1], s16_winners[2],
+                               region_sim_data, use_streaks)
+    if(use_streaks) region_sim_data <- update_streak(e8_winner,
+                                                     region_sim_data)
+    
+    return(list(r64 = region_data$Team, r32 = r64_winners,
+                s16 = r32_winners, e8 = s16_winners,
+                champ = e8_winner, updated_data = region_sim_data))
+  }
+
+  ff_winners <- c(ff1_winner, ff2_winner, ff3_winner, ff4_winner)
+
+  south_res <- simulate_region("South", ff_winners, current_sim_data)
+  current_sim_data <- south_res$updated_data
+  east_res <- simulate_region("East", ff_winners, current_sim_data)
+  current_sim_data <- east_res$updated_data
+  midwest_res <- simulate_region("Midwest", ff_winners, current_sim_data)
+  current_sim_data <- midwest_res$updated_data
+  west_res <- simulate_region("West", ff_winners, current_sim_data)
+  current_sim_data <- west_res$updated_data
+  
+  # Final Four
+  f4_winner1 <- simulate_game(south_res$champ, west_res$champ,
+                              current_sim_data, use_streaks)
+  if(use_streaks) current_sim_data <- update_streak(f4_winner1,
+                                                    current_sim_data)
+  f4_winner2 <- simulate_game(east_res$champ, midwest_res$champ,
+                              current_sim_data, use_streaks)
+  if(use_streaks) current_sim_data <- update_streak(f4_winner2,
+                                                    current_sim_data)
+  
+  # Championship game
+  champ_winner <- simulate_game(f4_winner1, f4_winner2,
+                                current_sim_data, use_streaks)
+  
+  return(
+    list(
+      R32 = c(south_res$r32, east_res$r32, midwest_res$r32, west_res$r32),
+      S16 = c(south_res$s16, east_res$s16, midwest_res$s16, west_res$s16),
+      E8 = c(south_res$e8, east_res$e8, midwest_res$e8, west_res$e8),
+      F4 = c(south_res$champ, east_res$champ, midwest_res$champ,
+             west_res$champ),
+      Finals = c(f4_winner1, f4_winner2),
+      Winner = champ_winner
+    )
+  )
+}
+
+# Run simulations
+N_SIMS <- 1000
+results_no_streaks <- purrr::map(1:N_SIMS,
+             ~run_tournament_simulation(mm_teams_master, FALSE))
+results_with_streaks <- purrr::map(1:N_SIMS,
+            ~run_tournament_simulation(mm_teams_master, TRUE))
+
+# Aggregate results function
+aggregate_sim_results <- function(results_list) {
+  mm_teams_master |>
+    rowwise() |>
+    # Calculate probabilities of a team making it to a given round
+    mutate(
+      Made_R32 = sum(purrr::map_lgl(results_list,
+                                    ~ Team %in% .x$R32)) / N_SIMS,
+      Made_S16 = sum(purrr::map_lgl(results_list,
+                                    ~ Team %in% .x$S16)) / N_SIMS,
+      Made_E8 = sum(purrr::map_lgl(results_list,
+                                   ~ Team %in% .x$E8)) / N_SIMS,
+      Made_F4 = sum(purrr::map_lgl(results_list,
+                                   ~ Team %in% .x$F4)) / N_SIMS,
+      Made_Final = sum(purrr::map_lgl(results_list,
+                                      ~ Team %in% .x$Finals)) / N_SIMS,
+      Won_Tourney = sum(purrr::map_lgl(results_list,
+                                       ~ Team == .x$Winner)) / N_SIMS
+    ) |>
+    ungroup() |>
+    select(Region, Seed, Team, 
+           "Team Lambda" = team_lambda, 
+           "Initial Streak" = initial_streak_state,
+           "S16 Prob" = Made_S16, 
+           "E8 Prob" = Made_E8, 
+           "F4 Prob" = Made_F4, 
+           "Win Prob" = Won_Tourney) |>
+    arrange(desc(`Win Prob`))
+}
+
+sim1_summary_mm <- aggregate_sim_results(results_no_streaks)
+sim2_summary_mm <- aggregate_sim_results(results_with_streaks)
+```
+
+### Simulation 1 Results: No Streaks
+
+We simulated the tournament 10000 times without streaks, and another 10000 times with streaks, using the seed `1216`. As discussed, the first simulation only took into account the win probability as a factor of team lambdas. Table 5 is a summary of the 25 best performing teams, where the variables P(S16), P(E8), P(F4), and P(Win) track the probability a team made the Sweet 16, Elite 8, Final 4, and won the Final, respectively, in any random simulation. In other words, P(F4) for any team is the percentage of simulations where said team made the Final 4. The summary follows:
+
+```{r}
+#| label: sim1-results-mm
+#| echo: false
+#| eval: true
+#| message: false
+#| warning: false
+
+ns <- readr::read_csv("C:/Users/barnu/OneDrive/Documents/simulation_results_no_streaks.csv")
+ns <- ns |>
+  select(Seed, Team, `$\\lambda_\\text{Team}$` = `Team Lambda`, `P(S16)` = `S16 Prob`, `P(E8)` =`E8 Prob`, `P(F4)` =`F4 Prob`, `P(Win)` =`Win Prob`)
+
+
+knitr::kable(
+  head(ns, 25),
+  caption = "Simulation 1 Results: March Madness Probabilities (No Streaks,  n=10000)",
+  digits = 3
+)
+```
+
+The results from the first simulation, solely reliant on the inherent strengths of the teams that were predicted by our model, show that in 12.2\% of simulations, the Alabama Crimson Tide won the tournament. The simulation results show a high positive correlation between a larger team lambda and a high probability of winning the tournament in any given simulation. 
+
+There are a few teams that overperformed their real-life seedings. Florida Atlantic, a ninth seed in real life (note that there are 4 of each seed, one for each region), won the tournament in 5\% of simulations, good for the ninth best win probability in simulation 1. The eventual real-life winners, UConn, had a 7.4\% chance of winning the tournament in our simulations, good for the sixth best odds overall compared to their 4 seed status. In fact we see that the four teams in the real-life Final Four, Florida Atlantic, UConn, San Diego State, and Miami (FL), all overperformed their seedings, and had the highest chances of making the Final Four out of seeds that were larger than 4. In fact, 4 seed UConn had the sixth best odds (22.2\%) of making the Final Four in our simulation, and Miami (FL), Florida Atlantic, and San Diego State had the ninth (16.2\%), tenth (14.8\%), and eleventh (14.7\%) best odds respectively of making the Final Four. Thus it seems that our model did a reasonable job of predicting what teams had a chance of making it to the final stages of the tournament.
+
+### Simulation 2 Results: With Dynamic Streaks
+
+Next, Table 6 shows the top 25 teams from our simulation that *includes* both their initial $\lambda_{\text{streak}}$ and dynamically updates their streak after every win. After simulating 10000 times, we obtained the following results. Note that the `Streak` column tracks a team's initial streak in a numerical fashion, where a positive number indicates the team was on a winning streak going into the tournament, and a negative number indicates the team was on a losing streak going into the tournament.
+
+```{r}
+#| label: sim2-results-mm
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+s <- readr::read_csv("C:/Users/barnu/OneDrive/Documents/simulation_results_with_streaks.csv")
+s <- s |>
+  
+  mutate(
+    
+    # --- MODIFICATION START ---
+    # Use gsub to replace the string parts
+    # 1. Replace "Win Streak " with an empty string
+    `Initial Streak` = gsub("Win Streak ", "", `Initial Streak`),
+    # 2. Replace "Loss Streak " with a minus sign
+    `Initial Streak` = gsub("Loss Streak ", "-", `Initial Streak`)
+    # --- MODIFICATION END ---
+    ) |>
+      select(Seed, Team, `$\\lambda_\\text{Team}$` = `Team Lambda`, Streak = `Initial Streak`, `P(S16)` = `S16 Prob`, `P(E8)` =`E8 Prob`, `P(F4)` =`F4 Prob`, `P(Win)` =`Win Prob`)
+
+knitr::kable(
+  head(s, 25),
+  caption = "Simulation 2 Results: March Madness Probabilities (w/ Dynamic Streaks, n=10000)",
+  digits = 3
+)
+```
+
+These results again line up with the general team lambdas that our model calculated. We start to see that teams with larger winning streaks generally gain a few points in their probabilities of making it to further rounds. To better illustrate that point, let us look at a comparison between the simulation that included streaks against the one that didn't.
+
+
+### Comparison of Simulation Results
+
+Let us now compare the probability $P(A)$ to the probability $P(B)$, where we let $A$ be the event that a team makes it to the Final Four in Simulation 1 (*without* streak information), and let $B$ be the event that a team makes it to the Final Four in Simulation 2 (*with* streak information). We then let $\Delta = P(B)-P(A)$ be the change in the odds that a team made the Final Four in the simulation that included streak information (so, a positive $\Delta$ indicates that a team benefited from the addition of streaks into the model and had a better chance of making the Final Four). We first look at the table that is sorted by descending $\Delta$: that is to say, it shows the 15 teams who had the largest increase in probability of making the Final Four once we include streak context.
+
+```{r}
+#| label: pos-sim-comparison-mm
+#| echo: false
+#| eval: true
+#| message: false
+#| warning: false
+
+
+sim1_probs_mm <- ns |> 
+  select(Seed, Team, `$\\lambda_\\text{Team}$`, "Prob (No Streaks)" = `P(F4)`)
+sim2_probs_mm <- s |> 
+  select(Team, "Initial Streak" = Streak, "Prob (With Streaks)" = `P(F4)`)
+
+comparison_df_mm <- sim1_probs_mm |>
+  left_join(sim2_probs_mm, by = "Team") |>
+  mutate(Difference = `Prob (With Streaks)` - `Prob (No Streaks)`,
+    
+    # --- MODIFICATION START ---
+    # Use gsub to replace the string parts
+    # 1. Replace "Win Streak " with an empty string
+    `Initial Streak` = gsub("Win Streak ", "", `Initial Streak`),
+    # 2. Replace "Loss Streak " with a minus sign
+    `Initial Streak` = gsub("Loss Streak ", "-", `Initial Streak`)
+    # --- MODIFICATION END ---
+    ) |>
+  select(Seed, Team, `$\\lambda_\\text{Team}$`, Streak = "Initial Streak", `P(A)` = "Prob (No Streaks)", `P(B)`= "Prob (With Streaks)", `$\\Delta$` = Difference) 
+
+pos <- comparison_df_mm |>
+  arrange(desc(`$\\Delta$`))
+
+neg <- comparison_df_mm |>
+  arrange(`$\\Delta$`)
+
+knitr::kable(
+  head(pos, 15),
+  caption = "Comparison of Simulations with vs. without Streaks: Teams with Positive $\\Delta$",
+  digits = 3
+)
+
+```
+
+Table 7 follows our intuition. The team that has the largest $\Delta$, the Gonzaga Bulldogs, was on a 8+ game winning streak going into the tournament (this can be verified via Wikipedia, which tells us their winning streak was in fact 9 at the start of March Madness). Including streak context thus increased their chances of making the Final Four by 9\%. The real-life Bulldogs narrowly missed out on making the Final Four after a defeat to eventual winners UConn in the Elite Eight. Two of the eventual four Final Four participants, the San Diego State Aztecs and the Florida Atlantic Owls, had the sixth and seventh largest postive $\Delta$s. Both the Aztecs, on a 4 game win streak going in to the tournament, and the Owls, on a 7 game win streak, gained an additional 2.3\% chance of making the Final Four. 
+
+Only one team with a losing streak had one of the top 15 gains in Final Four probability - the Northwestern Wildcats, on a 1 game losing streak, had a 0.1\% higher chance of making the Final Four in our simulations with streak context as compared to our simulations without streak context. Whether or not Northwestern's positive $\Delta$ can be explained by their opponents being on larger losing streaks or if it is a simple anomaly in this simulation, the very fact that every other team had an increase in their probability of making the Final Four shows the highly positive correlation between a team having a winning streak going into March Madness, and an increase in their probability of making it to the latter stages of the tournament.  
+
+
+We can also take a look at the 15 teams with the largest negative $\Delta$; that is to say, the 15 teams whose probabilities of making the Final Four in the simulation with streak context lessened in comparison to that same probability in the simulation that only took latent strength into account. Note that $P(A)$ is still the probability that a team makes it to the Final Four in the simulation without streak context, and $P(B)$ is still the probability that a team makes it to the Final Four in the simulation with streak context.
+
+```{r}
+#| label: neg-sim-comparison-mm
+#| echo: false
+#| eval: true
+#| message: false
+#| warning: false
+
+knitr::kable(
+  head(neg, 15),
+  caption = "Comparison of Simulations with vs. without Streaks: Teams with Negative $\\Delta$",
+  digits = 3
+)
+
+```
+
+Table 8 also passes the eye test. All 15 teams with the largest negative $\Delta$s were on losing streaks going into the tournament. 3 seed Kansas State, for example, on a 2 game losing streak going into March Madness, had a 3.5\% decrease in their probability of making the Final Four, the largest decrease   when we add streak context into our simulations. This reiterates our thesis that going into a tournament on a winning streak increases a team's odds of making it far into a tournament, and going into a tournament on a losing streak decreases a team's odds of making it far into a tournament. However, we also see that our model is not all-knowing: it predicts that the chances of eventual winner UConn (on a 1 game losing streak) to make the Final Four decrease by 2.6% when we add streak context to our simulations.
+
+## Final Thoughts
+
+### Possible Improvements
+Bradley-Terry models are viable to estimate the latent strength of a team or the latent advantage of a contextual factor, but they are not conclusive nor comprehensive. There is a myriad of additional contextual information that we could fit into a simulation of any tournament that has the possibility of improving our model, such as home-court advantage (or even accidental home court advantage arising from a team playing *near* its home city, such as Wisconsin playing in Milwaukee, or UConn playing in New York City), number of fans cheering for a team, or the amount of rest each team is on. In addition, our Bradley-Terry model looks at teams as a whole, and cannot distinguish the effect that any one player has on the latent skill of a team. This means our model predicts that a team has the same latent strength even if, say, their entire starting five has food poisoning and cannot play in a game. Future models could incorporate individual/player-level data to better take into account player injuries or personnel changes.
+
+Our streak model also has some drawbacks. This model only looks at the coefficients of streaks up to length 7, and then groups streaks larger than that into the state(s) Win/Loss Streak 8+. This was a conscious choice, as trial models that included streaks up to 10 or 15 returned lambdas with questionable accuracy and high standard error. This can be illustrated thusly: let's say the longest winning streak in our dataset is of length 23, meaning the team in question won 23 games and then lost the following game. Since only one team in our dataset reached streak win state 23, and they lost the next game, this means that the corresponding lambda, the log-advantage of being on a winning streak 23, will be negative with a large standard error. The advantage of being on a large winning streak should intuitively positive, so this results in a contradiction. Therefore a fine balance is required to be met in the definition of the streak states. It could theoretically be possible to fit the model on all 19+ years of data we have to create a better understanding of the effect of larger streaks on win probabilities, but that leads to questions of the applicability of data from seasons past on the present, and does not solve the issue of streak states that were only achieved a limited number of times.
+
+Furthermore, in future models, we could include linear regression to better quantify the effect of win streaks on the probability of moving on to further rounds, and perhaps address questions of collinearity between the Bradley-Terry model's lambdas for team ability and streak state (as both sets of lambdas depend on a team's wins and losses).
+
+### Conclusion
+This project attempts to quantify the effect of momentum for a team going into the NCAA tournament based on win/loss streaks. By setting up Bradley-Terry models to determine the latent strengths of all teams in the 2023 tournament, as well as the latent log-advantage that being on a specific winning/losing streak gives a team, we received results that suggest that teams going into March Madness on a winning streak have a higher chance of advancing further in the tournament, and teams with a losing streak going in lower their chance of advancing further when compared to how those teams perform in models that solely look at latent team strength. This model presents a solid framework that, with a few improvements, could become an even better predictor of success in the tournament.
+
+
+### Acknowledgements
+The authors would like to note that all text in this project report was written by humans, and that the artificial intelligence tools ChatGPT and Google Gemini were used (under careful cross-checking) to troubleshoot bugs and improve code. The stats from the `hoopR` package in `R` are used freely under license, and all team names are property of their respective universities. Figure 2 was sourced from ncaa.com. This analysis was written in `Quarto` via the `R` programming language and utilized the following packages: `dplyr`, `tidyr`, `BradleyTerry2`, `ggplot2`, `stringr`, `kableExtra`, `scales`, `purrr`, `lubridate`, and `readr`. The `BradleyTerry2` package was created by Heather Turner and David Firth. This report was written for Project 2 of the Fall 2025 edition of STAT479 - Sports Analytics, from Professor Sameer Deshpande at the University of Wisconsin-Madison.

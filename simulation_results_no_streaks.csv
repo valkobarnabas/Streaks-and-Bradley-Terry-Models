@@ -1,0 +1,69 @@
+Region,Seed,Team,Team Lambda,Initial Streak,S16 Prob,E8 Prob,F4 Prob,Win Prob
+South,1,Alabama Crimson Tide,3.497551496566893,Win Streak 3,0.7468,0.5004,0.3512,0.1225
+Midwest,1,Houston Cougars,3.319479603301186,Loss Streak 1,0.728,0.4563,0.2785,0.0802
+West,1,Kansas Jayhawks,3.3462006363537835,Loss Streak 1,0.7043,0.3968,0.2309,0.0767
+Midwest,2,Texas Longhorns,3.2619491901537776,Win Streak 4,0.6717,0.4448,0.2498,0.0762
+West,3,Gonzaga Bulldogs,3.349224951340726,Win Streak 8+,0.7087,0.4685,0.2493,0.0756
+West,4,UConn Huskies,3.397471768984029,Loss Streak 1,0.6527,0.3774,0.2221,0.074
+East,1,Purdue Boilermakers,3.398760346843426,Win Streak 5,0.5619,0.3759,0.2388,0.0732
+East,2,Marquette Golden Eagles,3.1488076879230977,Win Streak 8+,0.6624,0.4357,0.2217,0.056
+East,9,Florida Atlantic Owls,3.38370142531704,Win Streak 7,0.351,0.2328,0.1485,0.0495
+Midwest,5,Miami Hurricanes,3.149964524850598,Loss Streak 1,0.5521,0.2871,0.1622,0.0454
+South,5,San Diego State Aztecs,3.147739819504749,Win Streak 4,0.4727,0.2312,0.1473,0.0402
+West,2,UCLA Bruins,2.9909017981361288,Loss Streak 1,0.6308,0.2948,0.1382,0.033
+East,5,Duke Blue Devils,2.979126535531422,Win Streak 8+,0.4435,0.1903,0.1029,0.0228
+South,3,Baylor Bears,2.7779762338980816,Loss Streak 2,0.5569,0.3083,0.1329,0.0224
+Midwest,3,Xavier Musketeers,2.8117150613300503,Loss Streak 1,0.5157,0.2429,0.1103,0.0221
+East,3,Kansas State Wildcats,2.773430164334786,Loss Streak 2,0.558,0.268,0.1116,0.0212
+South,2,Arizona Wildcats,2.756863165079182,Win Streak 3,0.4889,0.2614,0.1041,0.0176
+South,4,Virginia Cavaliers,2.650752290809398,Loss Streak 1,0.358,0.1332,0.0663,0.009
+West,5,Saint Mary's Gaels,2.705084413616333,Loss Streak 1,0.2659,0.1091,0.0486,0.0074
+East,4,Tennessee Volunteers,2.6114428720214384,Loss Streak 1,0.3698,0.1228,0.0551,0.0073
+Midwest,4,Indiana Hoosiers,2.6043406377626703,Loss Streak 1,0.3105,0.1252,0.0552,0.0072
+South,6,Creighton Bluejays,2.520302304244024,Loss Streak 1,0.2619,0.1268,0.0467,0.0062
+East,7,Michigan State Spartans,2.4607650684639983,Loss Streak 1,0.2559,0.1257,0.0434,0.0054
+West,6,TCU Horned Frogs,2.507231201074764,Loss Streak 1,0.2289,0.1058,0.0393,0.0054
+Midwest,6,Iowa State Cyclones,2.5093891830024324,Loss Streak 1,0.3063,0.1203,0.0453,0.0053
+South,7,Missouri Tigers,2.468811723542864,Loss Streak 1,0.2479,0.1173,0.0394,0.0048
+South,10,Utah State Aggies,2.377771472328328,Loss Streak 1,0.2262,0.103,0.0355,0.0037
+East,6,Kentucky Wildcats,2.2889905690447105,Loss Streak 1,0.2418,0.0883,0.0257,0.0024
+South,8,Maryland Terrapins,2.2825935116391913,Loss Streak 1,0.1185,0.0427,0.0174,0.0022
+East,8,Memphis Tigers,2.5055535878593855,Win Streak 3,0.087,0.038,0.0164,0.0022
+Midwest,9,Auburn Tigers,2.1964597678079545,Loss Streak 1,0.1443,0.054,0.018,0.0021
+West,8,Arkansas Razorbacks,2.3649335206066007,Loss Streak 1,0.1616,0.0532,0.0191,0.0021
+Midwest,7,Texas A&M Aggies,2.3580176956640115,Loss Streak 1,0.1614,0.0755,0.0241,0.002
+South,9,West Virginia Mountaineers,2.314014961619013,Loss Streak 1,0.132,0.0501,0.0218,0.0018
+South,11,NC State Wolfpack,2.2521021999157016,Loss Streak 1,0.1762,0.0755,0.0197,0.0018
+South,12,Charleston Cougars,2.2492785515301317,Win Streak 8+,0.1401,0.0384,0.0158,0.0018
+West,10,Boise State Broncos,2.1936019740392956,Loss Streak 1,0.171,0.0527,0.0165,0.0018
+West,9,Illinois Fighting Illini,2.2637257335387435,Loss Streak 2,0.1316,0.045,0.0146,0.0016
+Midwest,10,Penn State Nittany Lions,2.3514959860385956,Loss Streak 1,0.1596,0.0709,0.0244,0.0015
+East,12,Oral Roberts Golden Eagles,2.2013301683187234,Win Streak 8+,0.1485,0.0363,0.0149,0.0014
+West,7,Northwestern Wildcats,2.247460285616432,Loss Streak 1,0.1852,0.0577,0.0142,0.0014
+East,11,Providence Friars,2.0478621248122555,Loss Streak 3,0.1712,0.056,0.0153,0.0011
+Midwest,8,Iowa Hawkeyes,2.0964149812572828,Loss Streak 2,0.1206,0.0414,0.012,0.0011
+Midwest,11,Mississippi State Bulldogs,1.9455747701986303,Loss Streak 1,0.1277,0.0351,0.0096,5e-4
+Midwest,13,Kent State Golden Flashes,1.7462812383575694,Win Streak 6,0.0764,0.0208,0.0052,4e-4
+East,10,USC Trojans,1.7389292607470015,Loss Streak 1,0.0702,0.0214,0.0045,2e-4
+West,12,VCU Rams,1.790015251437726,Win Streak 8+,0.0611,0.0161,0.0041,2e-4
+West,11,Arizona State Sun Devils,1.7360394029456443,Loss Streak 1,0.0589,0.018,0.0027,1e-4
+South,13,Furman Paladins,1.1228923336486316,Win Streak 6,0.0292,0.0038,9e-4,0
+South,14,UCSB Gauchos,0,None,0.005,2e-4,0,0
+South,15,Princeton Tigers,1.1424568850839647,Win Streak 4,0.037,0.0075,0.001,0
+South,16,Texas A&M-CC Islanders,0,None,0.0027,2e-4,0,0
+South,16,Southeast Missouri State Redhawks,-0.621372541619852,Win Streak 4,0,0,0,0
+East,13,Louisiana Ragin' Cajuns,1.2872873356454064,Win Streak 5,0.0382,0.0039,0.0011,0
+East,14,Montana State Bobcats,0.8686268611533149,Win Streak 8+,0.029,0.0034,1e-4,0
+East,15,Vermont Catamounts,0.5919010095609618,Win Streak 8+,0.0115,0.0015,0,0
+East,16,Texas Southern Tigers,-1.3104926123160126,Win Streak 3,1e-4,0,0,0
+East,16,FDU Knights,0,None,0,0,0,0
+Midwest,11,Pittsburgh Panthers,2.182119920592841,Loss Streak 1,0,0,0,0
+Midwest,12,Drake Bulldogs,1.6406156881424354,Win Streak 3,0.061,0.0144,0.0038,0
+Midwest,14,Kennesaw State Owls,1.2997581906377091,Win Streak 5,0.0503,0.0095,0.0015,0
+Midwest,15,Colgate Raiders,0.45072616921572217,Win Streak 8+,0.0073,0.001,1e-4,0
+Midwest,16,Northern Kentucky Norse,0.31335837962676677,Win Streak 5,0.0071,8e-4,0,0
+West,11,Nevada Wolf Pack,1.9953556371640524,Loss Streak 3,0,0,0,0
+West,13,Iona Gaels,1.0869956690348346,Win Streak 8+,0.0203,0.0023,2e-4,0
+West,14,Grand Canyon Antelopes,0,None,0.0035,4e-4,0,0
+West,15,UNC Asheville Bulldogs,0.6690280559146793,Win Streak 8+,0.013,0.0021,2e-4,0
+West,16,Howard Bison,0.00484141680346334,Win Streak 5,0.0025,1e-4,0,0
